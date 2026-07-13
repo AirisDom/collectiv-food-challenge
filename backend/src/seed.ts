@@ -4,15 +4,16 @@ import { processOrders } from "./validation.js";
 import { orderStore } from "./store.js";
 import type { Order, Product } from "./types.js";
 
-export function seedFromFile(today: Date = new Date()): { valid: number; rejected: number } {
+export function seedFromFile(): { valid: number; rejected: number } {
   const orders = ordersData as Order[];
   const products = productsData as Product[];
 
-  const { valid, rejected } = processOrders(orders, products, today);
+  const { valid, rejected } = processOrders(orders, products);
 
   for (const order of valid) {
     orderStore.add(order);
   }
+  orderStore.setRejected(rejected);
 
   console.log(`\nSeed complete: ${valid.length} valid, ${rejected.length} rejected.`);
   if (rejected.length > 0) {

@@ -5,8 +5,8 @@ import cors from "cors";
 import productsData from "./data/products.json" with { type: "json" };
 import { orderStore } from "./store.js";
 import { seedFromFile } from "./seed.js";
-import { validateOrder, buildValidSkuSet } from "./validation.js";
-import type { Order, Product, ValidationContext } from "./types.js";
+import { validateOrder, buildValidSkuSet, type ValidationContext } from "./validation.js";
+import type { Order, Product } from "./types.js";
 
 const app = express();
 const PORT = process.env.PORT ?? 3000;
@@ -20,6 +20,11 @@ app.get("/health", (_req: Request, res: Response) => {
   res.json({ status: "ok", orders: orderStore.count() });
 });
 
+// The create-order form needs the catalogue so users pick from valid products.
+app.get("/api/products", (_req: Request, res: Response) => {
+  res.json(products);
+});
+
 app.get("/api/orders", (_req: Request, res: Response) => {
   try {
     res.json(orderStore.getAll());
@@ -29,16 +34,27 @@ app.get("/api/orders", (_req: Request, res: Response) => {
   }
 });
 
+// Dataset orders that failed validation, with the reasons each was rejected.
+app.get("/api/orders/rejected", (_req: Request, res: Response) => {
+  res.json(orderStore.getRejected());
+});
+
 app.post("/api/orders", (req: Request, res: Response) => {
   try {
     const order = req.body as Order;
 
     // seenIds is seeded with the ids already in the store so a POST cannot
     // create a duplicate.
+    // New orders can only be delivered from tomorrow onwards. Seeding does
+    // not apply this rule because the dataset is order history.
+    const earliestDeliveryDate = new Date();
+    earliestDeliveryDate.setHours(0, 0, 0, 0);
+    earliestDeliveryDate.setDate(earliestDeliveryDate.getDate() + 1);
+
     const context: ValidationContext = {
       validSkus: buildValidSkuSet(products),
       seenIds: new Set<number>(orderStore.getAll().map((o) => o.id)),
-      today: new Date(),
+      earliestDeliveryDate,
     };
 
     const result = validateOrder(order, context);

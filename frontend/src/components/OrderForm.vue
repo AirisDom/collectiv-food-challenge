@@ -30,6 +30,7 @@
             <input id="deliveryDate"
                    v-model="form.deliveryDate"
                    type="date"
+                   :min="minDate"
                    :class="inputClass"/>
         </div>
 
@@ -37,7 +38,7 @@
             <legend class="px-1 text-sm font-semibold">Items</legend>
             <div v-for="(item, index) in form.items"
                  :key="index"
-                 class="mb-2 grid grid-cols-[1fr_70px_100px_32px] gap-2">
+                 class="mb-2 grid grid-cols-[1fr_80px_32px] gap-2">
                 <select v-model="item.productSku"
                         :class="[inputClass, 'min-w-0']"
                         :aria-label="`Item ${index + 1} product`">
@@ -52,13 +53,6 @@
                        step="1"
                        :class="inputClass"
                        :aria-label="`Item ${index + 1} quantity`"/>
-                <input v-model.number="item.itemTotal"
-                       type="number"
-                       min="0"
-                       step="0.01"
-                       placeholder="Total £"
-                       :class="inputClass"
-                       :aria-label="`Item ${index + 1} total`"/>
                 <button type="button"
                         class="rounded-md text-gray-400 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
                         :disabled="form.items.length === 1"
@@ -73,8 +67,6 @@
                 Add item
             </button>
         </fieldset>
-
-        <p class="mb-4 text-sm">Order total: <strong>£{{ orderTotal.toFixed(2) }}</strong></p>
 
         <ul v-if="errors.length"
             class="mb-4 list-disc rounded-md border border-red-200 bg-red-50 py-2 pl-7 pr-3 text-sm text-red-700">
@@ -110,13 +102,11 @@ import type { Order, Product } from "../types";
 // (outward code like AL1 / AL10 / SW1A, inward code digit + two letters).
 const UK_POSTCODE_PATTERN = /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i;
 
-// quantity/itemTotal start as null so the inputs render empty; the native
-// number inputs can also briefly hold "" while being edited, so validation
-// checks typeof rather than trusting these annotations.
+// The native number input can briefly hold "" while being edited, so
+// validation checks typeof rather than trusting the annotation.
 interface ItemDraft {
     productSku: string;
     quantity: number | null;
-    itemTotal: number | null;
 }
 
 export default defineComponent({
@@ -129,7 +119,7 @@ export default defineComponent({
                 city: '',
                 postcode: '',
                 deliveryDate: '', // YYYY-MM-DD from the native date input
-                items: [{ productSku: '', quantity: 1, itemTotal: null }] as ItemDraft[],
+                items: [{ productSku: '', quantity: 1 }] as ItemDraft[],
             },
             errors: [] as string[], // client-side validation messages
             serverReasons: [] as string[], // rejections returned by the API
@@ -151,12 +141,14 @@ export default defineComponent({
     },
     emits: ['created'],
     computed: {
-        orderTotal(): number {
-            const sum = this.form.items.reduce(
-                (total, item) => total + (typeof item.itemTotal === 'number' ? item.itemTotal : 0),
-                0
-            );
-            return Math.round(sum * 100) / 100;
+        // New orders can only be delivered from tomorrow onwards; the API
+        // enforces the same rule on POST. (The dataset itself may contain
+        // past dates - that's history ingestion, not creation.)
+        minDate(): string {
+            const d = new Date();
+            d.setDate(d.getDate() + 1);
+            const pad = (n: number) => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
         },
     },
     methods: {
@@ -166,16 +158,10 @@ export default defineComponent({
             return `${day}/${month}/${year}`;
         },
         addItem(): void {
-            this.form.items.push({ productSku: '', quantity: 1, itemTotal: null });
+            this.form.items.push({ productSku: '', quantity: 1 });
         },
         removeItem(index: number): void {
             this.form.items.splice(index, 1);
-        },
-        // Same string-based check as the backend: avoids float noise like
-        // 19.99 * 100 !== 1999 that a numeric modulo check would trip over.
-        hasTwoDecimalsMax(value: number): boolean {
-            const decimals = String(value).split('.')[1];
-            return decimals === undefined || decimals.length <= 2;
         },
         // Mirrors backend/src/validation.ts so users get instant feedback, but
         // the API remains the source of truth (its rejection reasons are shown
@@ -193,10 +179,11 @@ export default defineComponent({
                 found.push('Postcode must be a valid UK postcode (e.g. AL10 8AB).');
             }
 
-            // Past dates are allowed: the tool manages order history, so only
-            // presence is checked here (the native date input guarantees a
-            // real calendar date).
-            if (this.form.deliveryDate === '') found.push('Delivery date is required.');
+            if (this.form.deliveryDate === '') {
+                found.push('Delivery date is required.');
+            } else if (this.form.deliveryDate < this.minDate) {
+                found.push('Delivery date must be tomorrow or later.');
+            }
 
             if (this.form.items.length === 0) found.push('Add at least one item.');
             this.form.items.forEach((item, index) => {
@@ -204,11 +191,6 @@ export default defineComponent({
                 if (item.productSku === '') found.push(`${label}: choose a product.`);
                 if (typeof item.quantity !== 'number' || !Number.isInteger(item.quantity) || item.quantity <= 0) {
                     found.push(`${label}: quantity must be a positive whole number.`);
-                }
-                if (typeof item.itemTotal !== 'number' || item.itemTotal < 0) {
-                    found.push(`${label}: item total is required and cannot be negative.`);
-                } else if (!this.hasTwoDecimalsMax(item.itemTotal)) {
-                    found.push(`${label}: item total can have at most two decimal places.`);
                 }
             });
             return found;
@@ -228,13 +210,13 @@ export default defineComponent({
                     postcode: this.form.postcode.trim(),
                 },
                 deliveryDate: this.toApiDate(this.form.deliveryDate),
+                // No prices: the catalogue has none, so orders are created
+                // without itemTotal/total (optional in the API).
                 items: this.form.items.map((item) => ({
                     productSku: item.productSku,
                     productName: this.products.find((p) => p.sku === item.productSku)?.name ?? '',
                     quantity: item.quantity as number,
-                    itemTotal: item.itemTotal as number,
                 })),
-                total: this.orderTotal,
             };
 
             this.submitting = true;
@@ -259,7 +241,7 @@ export default defineComponent({
             this.form.city = '';
             this.form.postcode = '';
             this.form.deliveryDate = '';
-            this.form.items = [{ productSku: '', quantity: 1, itemTotal: null }];
+            this.form.items = [{ productSku: '', quantity: 1 }];
         },
     },
 });

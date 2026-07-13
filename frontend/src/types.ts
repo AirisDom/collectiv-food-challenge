@@ -1,6 +1,3 @@
-// Mirrors backend/src/types.ts. Kept as a copy so the frontend has no
-// build-time dependency on the backend package; the API contract is the
-// real boundary between the two.
 export interface Product {
   sku: string;
   name: string;
@@ -10,7 +7,7 @@ export interface OrderItem {
   productSku: string;
   productName: string;
   quantity: number;
-  itemTotal: number;
+  itemTotal?: number;
 }
 
 export interface DeliveryAddress {
@@ -25,7 +22,7 @@ export interface Order {
   deliveryAddress: DeliveryAddress;
   deliveryDate: string; // DD/MM/YYYY, matching the dataset format
   items: OrderItem[];
-  total: number;
+  total?: number;
 }
 
 // A dataset order that failed validation, kept by the API with the reasons
