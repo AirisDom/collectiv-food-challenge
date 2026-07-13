@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Test coverage
+coverage/
+
+# Environment
+.env
+.env.*
+
+# OS
+.DS_Store
+
+# Local docs (challenge brief & notes)
+/README.md
+/READMEChallange.md
