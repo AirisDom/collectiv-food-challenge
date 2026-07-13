@@ -98,8 +98,6 @@ import { defineComponent, type PropType } from "vue";
 import { createOrder } from "../api";
 import type { Order, Product } from "../types";
 
-// Same format-level UK postcode check as backend/src/validation.ts
-// (outward code like AL1 / AL10 / SW1A, inward code digit + two letters).
 const UK_POSTCODE_PATTERN = /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i;
 
 // The native number input can briefly hold "" while being edited, so
@@ -143,7 +141,7 @@ export default defineComponent({
     computed: {
         // New orders can only be delivered from tomorrow onwards; the API
         // enforces the same rule on POST. (The dataset itself may contain
-        // past dates - that's history ingestion, not creation.)
+        // past dates - that's history)
         minDate(): string {
             const d = new Date();
             d.setDate(d.getDate() + 1);
@@ -210,8 +208,6 @@ export default defineComponent({
                     postcode: this.form.postcode.trim(),
                 },
                 deliveryDate: this.toApiDate(this.form.deliveryDate),
-                // No prices: the catalogue has none, so orders are created
-                // without itemTotal/total (optional in the API).
                 items: this.form.items.map((item) => ({
                     productSku: item.productSku,
                     productName: this.products.find((p) => p.sku === item.productSku)?.name ?? '',

@@ -46,7 +46,7 @@
                         <th class="px-2.5 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Customer</th>
                         <th class="px-2.5 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Delivery</th>
                         <th class="px-2.5 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Items</th>
-                        <th class="px-2.5 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">Total items</th>
+                        <th class="px-2.5 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">Total</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -74,7 +74,7 @@
                                 </ul>
                                 <span v-else class="text-gray-400">—</span>
                             </td>
-                            <td class="px-2.5 py-2 text-right align-top whitespace-nowrap">{{ totalItems(row.order) }}</td>
+                            <td class="px-2.5 py-2 text-right align-top whitespace-nowrap">{{ formatTotal(row.order) }}</td>
                         </tr>
                         <tr v-if="row.rejected" class="border-b border-gray-100 last:border-b-0">
                             <td colspan="5" class="bg-red-50/70 px-2.5 py-1.5 text-xs text-red-700">
@@ -155,14 +155,18 @@ export default defineComponent({
         idOf(row: OrderRow): number {
             return typeof row.order.id === 'number' ? row.order.id : Number.MAX_SAFE_INTEGER;
         },
-        // Total units across the order, e.g. 10 × bread + 2 × milk = "12 items".
-        totalItems(order: Order): string {
-            if (!Array.isArray(order.items) || order.items.length === 0) return '—';
-            const count = order.items.reduce(
-                (sum, item) => sum + (typeof item.quantity === 'number' && Number.isFinite(item.quantity) ? item.quantity : 0),
-                0
-            );
-            return `${count} item${count === 1 ? '' : 's'}`;
+        // The order's total price. Optional (orders created in the app carry no
+        // money) - show a dash rather than "£NaN" when there's no number. Pads
+        // to two decimals for tidy money, but never hides extra ones: an
+        // over-precise value like 49.861 stays fully visible, since that is
+        // exactly why its order was rejected.
+        formatTotal(order: Order): string {
+            if (typeof order.total !== 'number') return '—';
+            const amount = new Intl.NumberFormat('en-GB', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 20,
+            }).format(order.total);
+            return `£${amount}`;
         },
     },
 });

@@ -15,6 +15,5 @@ coverage/
 # OS
 .DS_Store
 
-# Local docs (challenge brief & notes)
-/README.md
+# Challenge brief — the company's file, kept out of the public submission
 /READMEChallange.md
